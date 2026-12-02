@@ -72,6 +72,12 @@ body{font-family:Arial,sans-serif;background:#f0f3fa;min-height:100vh;}
 .pdf-btn{display:inline-block;background:#2d4a8a;color:white;padding:8px 14px;border-radius:6px;font-size:13px;text-decoration:none;}
 .pdf-btn:hover{background:#3a5ba0;}
 .no-pdf{color:#888;font-size:13px;padding:8px 14px;}
+.ai-pill{display:inline-block;background:#7b3fa0;color:white;padding:1px 8px;border-radius:10px;font-size:10px;font-weight:700;letter-spacing:0.5px;margin-left:8px;vertical-align:middle;}
+.ai-banner{background:#f3e8fb;border:2px solid #7b3fa0;color:#4a1d6b;padding:12px 14px;border-radius:8px;margin-bottom:14px;font-size:13px;line-height:1.5;}
+.ai-banner.ai-checked{background:#eef7ee;border:1px solid #9bc89b;color:#255425;}
+.ai-banner a{color:inherit;text-decoration:underline;}
+.ai-btn{background:#7b3fa0;color:white;border:none;padding:8px 14px;border-radius:6px;cursor:pointer;font-size:13px;}
+.ai-btn:hover{background:#5f2d7e;}
 .fulltext-toggle{background:none;border:1px solid #3a5ba0;color:#3a5ba0;padding:6px 12px;border-radius:6px;cursor:pointer;font-size:12px;margin-bottom:8px;}
 .fulltext-toggle:hover{background:#e8ecf5;}
 .fulltext-content{font-size:12px;color:#555;line-height:1.7;background:#f8f8f8;padding:12px;border-radius:6px;border:1px solid #e0e0e0;white-space:pre-wrap;max-height:300px;overflow-y:auto;}
@@ -224,7 +230,7 @@ var state = {
   authorId:"",recipientId:"",
   authorText:"",recipientText:"",
   dateFrom:"",dateTo:"",
-  language:"",descSearch:"",textSearch:"",docType:"",noDesc:false,notype:false,
+  language:"",descSearch:"",textSearch:"",docType:"",noDesc:false,notype:false,aiReview:"",
   // ── NEW: ID filter ──
   letterId:"",
   manuscriptId:"",manuscriptText:"",manuscriptLetterIds:null,msInfo:null,
@@ -305,7 +311,7 @@ function loadInstitutions(){
 }
 
 // ── Query builders ────────────────────────────────────────────────────────────
-var LETTER_SELECT = "id,author_id,recipient_id,date_of_letter,date_from,date_to,description,translation,language,full_text,sharing_link,title,document_type,institution_id,publication_stage,publication_venue,amount,currency,photographer,image_format,condition_notes,content_status";
+var LETTER_SELECT = "id,author_id,recipient_id,date_of_letter,date_from,date_to,description,translation,language,full_text,sharing_link,title,document_type,institution_id,publication_stage,publication_venue,amount,currency,photographer,image_format,condition_notes,content_status,ai_only,ai_agent,ai_run_id,ai_entered_at,ai_checked_at,ai_checked_by";
 
 function buildDateFilters(f){
   if(!state.dateFrom&&!state.dateTo)return;
@@ -334,6 +340,8 @@ function buildCommonFilters(f){
   }
   if(state.language)f.push("language=eq."+encodeURIComponent(state.language));
   if(state.docType)f.push("document_type=eq."+encodeURIComponent(state.docType));
+  if(state.aiReview==="ai")f.push("ai_only=eq.true");
+  else if(state.aiReview==="human")f.push("ai_only=eq.false");
   if(state.descSearch)f.push("description=ilike.*"+encodeURIComponent(state.descSearch)+"*");
   if(state.textSearch)f.push("full_text=ilike.*"+encodeURIComponent(state.textSearch)+"*");
   if(state.noDesc)f.push("or=(description.is.null,description.eq.)");
@@ -866,7 +874,7 @@ function clearAuthor(){state.authorId="";state.authorText="";state.page=0;buildR
 function clearRecip(){state.recipientId="";state.recipientText="";state.page=0;buildAuthorOpts().then(function(){render();loadLetters();});}
 function doSwap(){var aId=state.authorId,aName=state.authorText,rId=state.recipientId,rName=state.recipientText;state.authorId=rId;state.authorText=rName;state.recipientId=aId;state.recipientText=aName;state.page=0;Promise.all([buildAuthorOpts(),buildRecipOpts()]).then(function(){loadLetters();});}
 // ── CHANGED: also clears letterId ──
-function doClear(){state.letterId="";state.authorId="";state.authorText="";state.recipientId="";state.recipientText="";state.dateFrom="";state.dateTo="";state.language="";state.descSearch="";state.textSearch="";state.docType="";state.noDesc=false;state.notype=false;state.connectedPersonId="";state.connectedPersonText="";state.connectedLetterIds=null;state.connectedAuthoredIds=null;state.connectedReceivedIds=null;state.connectedMentionedIds=null;state.connectedAnnotatedIds=null;state.connectedRoleFilter="all";state.page=0;Promise.all([buildAuthorOpts(),buildRecipOpts()]).then(function(){loadLetters();});}
+function doClear(){state.letterId="";state.authorId="";state.authorText="";state.recipientId="";state.recipientText="";state.dateFrom="";state.dateTo="";state.language="";state.descSearch="";state.textSearch="";state.docType="";state.aiReview="";state.noDesc=false;state.notype=false;state.connectedPersonId="";state.connectedPersonText="";state.connectedLetterIds=null;state.connectedAuthoredIds=null;state.connectedReceivedIds=null;state.connectedMentionedIds=null;state.connectedAnnotatedIds=null;state.connectedRoleFilter="all";state.page=0;Promise.all([buildAuthorOpts(),buildRecipOpts()]).then(function(){loadLetters();});}
 // onFilter: for dropdowns and toggles that fire on a single deliberate action — immediate is fine
 function onFilter(k,v){state[k]=v;state.page=0;loadLetters();}
 function toggleNoDesc(){state.noDesc=!state.noDesc;state.page=0;loadLetters();}
@@ -1244,6 +1252,7 @@ function init(){
   var action=params.get("action");
   if(action==="nodesc"){state.noDesc=true;}
   else if(action==="notype"){state.notype=true;}
+  else if(action==="ai"){state.aiReview="ai";}
   else if(action==="dupes"){
     Promise.all([loadPeople(),loadManuscripts(),loadInstitutions()]).then(function(){return sqCount("letters?select=id");})
       .then(function(count){state.totalCount=count;state.filteredCount=count;return Promise.all([buildAuthorOpts(),buildRecipOpts()]);})
@@ -1275,7 +1284,7 @@ function init(){
 
 // ── Render: list ──────────────────────────────────────────────────────────────
 function renderList(){
-  var hasFilter=state.authorId||state.recipientId||state.dateFrom||state.dateTo||state.language||state.docType||state.descSearch||state.textSearch||state.noDesc||state.notype||state.manuscriptId||state.letterId;
+  var hasFilter=state.authorId||state.recipientId||state.dateFrom||state.dateTo||state.language||state.docType||state.descSearch||state.textSearch||state.noDesc||state.notype||state.aiReview||state.manuscriptId||state.letterId;
   var displayCount=hasFilter?state.filteredCount.toLocaleString():state.totalCount.toLocaleString();
   var aOpts=filteredAuthorOpts();var rOpts=filteredRecipOpts();
 
@@ -1351,6 +1360,13 @@ function renderList(){
     +DOC_TYPES.map(function(t){return'<option value="'+t+'"'+(state.docType===t?' selected':'')+'>'+t+'</option>';}).join('')
     +'</select></div>';
 
+  html+='<div class="filter-row"><span class="filter-label">Review:</span>'
+    +'<select class="filter-select" onchange="onFilter(\'aiReview\',this.value)">'
+    +'<option value="">All documents</option>'
+    +'<option value="ai"'+(state.aiReview==="ai"?' selected':'')+'>AI-only (not yet checked by a person)</option>'
+    +'<option value="human"'+(state.aiReview==="human"?' selected':'')+'>Human-entered or already checked</option>'
+    +'</select></div>';
+
   html+='<div class="filter-row"><span class="filter-label">Date from:</span>'
     +'<input type="date" class="date-input" value="'+state.dateFrom+'" oninput="onDateFilter(\'dateFrom\',this.value)">'
     +'<span style="color:rgba(255,255,255,0.7);font-size:12px;flex-shrink:0">to</span>'
@@ -1393,7 +1409,7 @@ function renderRows(){
     +'<span></span></div>';
   html+=state.letters.map(function(l,i){
     return'<div class="letter-row" onclick="openLetter('+i+')">'
-      +'<span class="letter-name">'+(pname(l.author_id)||l.title||"&mdash;")+'</span>'
+      +'<span class="letter-name">'+(pname(l.author_id)||l.title||"&mdash;")+(l.ai_only?'<span class="ai-pill" title="Entered by an AI agent; not yet checked by a person">AI-ONLY</span>':'')+'</span>'
       +'<span class="letter-name">'+(pname(l.recipient_id)||"&mdash;")+'</span>'
       +'<span class="letter-date">'+(fdate(l.date_of_letter)||fdate(l.date_from)||"&mdash;")+'</span>'
       +'<span class="arrow">&#x203A;</span>'
@@ -1407,6 +1423,52 @@ function renderRows(){
   return html;
 }
 
+// ── AI-only records: banner and the "I have checked this record" button ───────
+function aiBanner(l){
+  var canMark=getPapyratesTier()!=='readonly';
+  var who=escHtml(l.ai_agent||"an AI agent");
+  if(l.ai_only){
+    return'<div class="ai-banner"><strong>AI-ONLY RECORD.</strong> This record was created and filled in by '+who
+      +(l.ai_entered_at?' on '+escHtml(String(l.ai_entered_at).slice(0,10)):'')+(l.ai_run_id?' (run '+escHtml(l.ai_run_id)+')':'')
+      +'. No person has checked it yet, so the author, date, description, translation and manuscripts may contain mistakes.'
+      +(canMark?'<div style="margin-top:8px;"><button class="ai-btn" onclick="markChecked('+l.id+',true)">&#10003; I have checked this record &mdash; take it off the AI-only list</button></div>'
+               :'<div style="margin-top:6px;font-size:12px;">A person with edit access can mark it as checked.</div>')
+      +'</div>';
+  }
+  if(l.ai_run_id&&l.ai_checked_at){
+    return'<div class="ai-banner ai-checked">&#10003; Entered by '+who+', checked by '+escHtml(l.ai_checked_by||"a person")+' on '+escHtml(String(l.ai_checked_at).slice(0,10))+'.'
+      +(canMark?' <a href="#" onclick="markChecked('+l.id+',false);return false;">Put back on the AI-only list</a>':'')+'</div>';
+  }
+  return'';
+}
+async function markChecked(id,checked){
+  if(getPapyratesTier()==='readonly')return;
+  var payload;
+  if(checked){
+    var name="";
+    try{name=localStorage.getItem("papyrates_checker")||"";}catch(e){}
+    name=prompt("Your name or initials (saved with the approval):",name);
+    if(name===null)return;
+    name=name.trim();
+    if(!name){alert("Please type your name or initials.");return;}
+    try{localStorage.setItem("papyrates_checker",name);}catch(e){}
+    payload={ai_only:false,ai_checked_at:new Date().toISOString(),ai_checked_by:name};
+  } else {
+    payload={ai_only:true,ai_checked_at:null,ai_checked_by:null};
+  }
+  try{
+    var r=await fetch(SURL+"/letters?id=eq."+id,{method:"PATCH",headers:Object.assign({},SH,{"Content-Type":"application/json","Prefer":"return=representation"}),body:JSON.stringify(payload)});
+    if(!r.ok)throw new Error("HTTP "+r.status);
+    var data=await r.json();
+    if(data&&data.length>0){
+      var upd=Object.assign({},state.selected,{ai_only:data[0].ai_only,ai_checked_at:data[0].ai_checked_at,ai_checked_by:data[0].ai_checked_by});
+      state.selected=upd;
+      for(var i=0;i<state.letters.length;i++){if(state.letters[i].id===id){state.letters[i]=Object.assign({},state.letters[i],{ai_only:data[0].ai_only,ai_checked_at:data[0].ai_checked_at,ai_checked_by:data[0].ai_checked_by});break;}}
+    }
+    render();
+  }catch(err){alert("Could not save: "+err.message);}
+}
+
 // ── Render: detail ────────────────────────────────────────────────────────────
 function renderDetail(){
   var l=state.selected;if(!l)return"";
@@ -1417,6 +1479,7 @@ function renderDetail(){
     +'<span style="font-size:15px;font-weight:500">Document Detail</span>'
     +(getPapyratesTier()==='readonly'?'<span style="width:80px"></span>':'<button class="edit-btn" onclick="openEdit()">&#9998; Edit</button>')
     +'</div><div class="detail-body">';
+  html+=aiBanner(l);
 
   // ── NEW: Record ID — read-only, always first ──
   html+='<div class="field-label">Record ID</div>'
