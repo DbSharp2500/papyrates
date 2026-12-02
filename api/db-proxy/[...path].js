@@ -15,8 +15,16 @@
 import { tierFromRequest, hasTierAccess } from '../_session.js';
 import { sb } from '../_sb.js';
 import { COLUMNS, COLUMNS_BASE, buildChartData, docIdsOf } from '../_explorer-chart-build.js';
+import { puttyRequested, puttyAuthorized, puttyHandle } from '../_putty.js';
 
 export default async function handler(req, res) {
+  // The data-entry agent Putty has its own narrow door (api/_putty.js): its own token, add-only, always saved as
+  // AI-only. A request that carries x-putty-token never falls through to the normal login check below.
+  if (puttyRequested(req)) {
+    if (!puttyAuthorized(req)) return res.status(401).json({ error: 'Unauthorized' });
+    return puttyHandle(req, res);
+  }
+
   const tier = tierFromRequest(req);
   const requiredTier = req.method === 'GET' || req.method === 'HEAD' ? 'readonly' : 'research';
 
